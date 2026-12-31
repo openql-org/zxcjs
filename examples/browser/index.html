@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright 2027 OpenQL Project -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>zxcjs in the browser</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+      textarea { box-sizing: border-box; width: 100%; font: 14px/1.4 ui-monospace, monospace; }
+      svg { width: 100%; height: 20rem; border: 1px solid #bbb; }
+      svg line { stroke: #555; stroke-width: 1.5; }
+      svg line.hadamard { stroke: #1769aa; stroke-dasharray: 5 3; }
+      svg circle { stroke: #333; }
+      svg text { font-size: 11px; text-anchor: middle; }
+      #result { white-space: pre-wrap; }
+    </style>
+    <script type="importmap">
+      { "imports": { "@zxcjs/zxcjs": "../../dist/index.js" } }
+    </script>
+  </head>
+  <body>
+    <h1>zxcjs in the browser</h1>
+    <p>Simplifies the ZX diagram of a circuit in OpenQASM and extracts a circuit from the result.</p>
+    <textarea id="source" rows="10" aria-label="Circuit in OpenQASM" spellcheck="false">
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[3];
+t q[0];
+cx q[0], q[1];
+h q[2];
+cx q[1], q[2];
+cx q[0], q[1];
+t q[0];
+cx q[1], q[2];</textarea>
+    <p><button id="run" disabled>Simplify</button></p>
+    <pre id="result" aria-live="polite">Loading…</pre>
+    <svg id="diagram" role="img" aria-label="The simplified diagram"></svg>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

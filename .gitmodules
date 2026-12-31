@@ -1,0 +1,3 @@
+[submodule "geozx"]
+	path = geozx
+	url = https://github.com/openql-org/geozx.git

@@ -1,0 +1,19 @@
+[package]
+name = "geozx-wasm"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "WebAssembly boundary between geozx and zxcjs"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The geozx repository, a submodule at the root of this one.
+geozx = { path = "../../geozx" }
+wasm-bindgen = "=0.2.130"
+
+[package.metadata.wasm-pack.profile.release]
+# Avoids an extra download and keeps the build reproducible.
+wasm-opt = false
