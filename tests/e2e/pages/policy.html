@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright 2027 OpenQL Project -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Allows WebAssembly, but not `eval`, inline scripts or other origins. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+    />
+    <title>Content security policy</title>
+    <script type="module" src="./policy.js"></script>
+  </head>
+  <body><p id="result"></p></body>
+</html>

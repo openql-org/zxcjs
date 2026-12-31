@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright 2027 OpenQL Project -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Native modules</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "@zxcjs/zxcjs": "/node_modules/@zxcjs/zxcjs/dist/index.js",
+          "node:assert/strict": "/pages/assert.js"
+        }
+      }
+    </script>
+    <script type="module">
+      window.zxcjs = await import("@zxcjs/zxcjs");
+    </script>
+  </head>
+  <body></body>
+</html>
