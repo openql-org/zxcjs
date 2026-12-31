@@ -1,0 +1,18 @@
+.DS_Store
+*.swp
+node_modules
+dist
+coverage
+*.tsbuildinfo
+__pycache__/
+/site/
+/target/
+/src/backend/wasm/
+/tests/generated/
+
+# AI Coding
+CLAUDE.local.md
+.claude/
+
+# Local planning notes
+plans/
