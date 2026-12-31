@@ -103,10 +103,6 @@ in `package.json`, `package-lock.json`, `crates/geozx-wasm/Cargo.toml` and
 `AUTHORS` is stale). These changes reach `main` in the release pull request; the
 merge commit on `main` is tagged `v<version>` and published.
 
-The first publication on npm, whether a release or a candidate, also removes
-`"private": true` from `package.json`, without which npm refuses to publish, and
-the statements in `README.md` that the package is not published.
-
 A release candidate has the version `<m.n.p>-rc.<n>`. It is tagged `v<version>` on
 its commit of `develop/<m.n>.x` and published under the npm dist-tag `next`. Its
 changes stay under `## [Unreleased]`. A fix found in it goes into

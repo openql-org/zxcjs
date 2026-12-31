@@ -8,6 +8,8 @@ While the version is 0.x, any release may change the public API.
 
 ## [Unreleased]
 
+## [0.0.1] - 2027-01-01
+
 ### Added
 
 The first version of the TypeScript library for ZX diagrams, backed by GeoZX through

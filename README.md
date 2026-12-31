@@ -7,7 +7,7 @@ zxcjs focuses on combining ZX-calculus with geometric tensors: tensors placed in
 
 ## Status
 
-**In development and not published on npm.** The API may change.
+**In development.** The API may change in any release before version 1.0.
 
 Available:
 
@@ -36,13 +36,11 @@ Not available yet:
 
 ## Installation
 
-After the first release on npm, install the package with:
-
 ```sh
 npm install @zxcjs/zxcjs
 ```
 
-Until then, build it from the source as in [Development](#development). It runs in Node.js 22 or later and in current browsers, as an ES module. Vite and webpack include the `.wasm` file by themselves; for other bundlers, see the [guide](docs/guide.md#loading-the-wasm-file). A content security policy has to allow `'wasm-unsafe-eval'`.
+To build it from the source, see [Development](#development). It runs in Node.js 22 or later and in current browsers, as an ES module. Vite and webpack include the `.wasm` file by themselves; for other bundlers, see the [guide](docs/guide.md#loading-the-wasm-file). A content security policy has to allow `'wasm-unsafe-eval'`.
 
 ## Usage
 
@@ -80,7 +78,7 @@ The [guide](docs/guide.md) covers rewriting, reading and optimizing circuits, ch
 
 ## Development
 
-Requirements: the latest stable Rust, which GeoZX supports, with the `wasm32-unknown-unknown` target, wasm-pack and Node.js 22 or later. Tested with Rust 1.101.0, wasm-pack 0.12.1 and Node.js 22.14 on macOS (arm64).
+Requirements: the latest stable Rust, which GeoZX supports, with the `wasm32-unknown-unknown` target, wasm-pack and Node.js 22 or later. Tested with Rust 1.101.0, wasm-pack 0.12.1 and Node.js 22.14 on macOS (arm64) and Linux (x64).
 
 The Rust core is the submodule `geozx`, at the commit of a release of [GeoZX](https://github.com/openql-org/geozx). Clone with `--recurse-submodules`, or run this in an existing clone:
 
