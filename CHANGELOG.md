@@ -8,6 +8,34 @@ While the version is 0.x, any release may change the public API.
 
 ## [Unreleased]
 
+## [0.0.2] - 2027-01-03
+
+### Added
+
+- `spectrum.LabelProduct`, for products of indices that are shared by points: their cut ranks,
+  their weighted length, and a bound for the cut ranks of a tensor that differs from the product
+  by a part divisible by a power of 2 and a part that is small in size.
+- `MeasurementPattern.outputQubits`, the qubits that hold the outputs after all commands.
+- `**` and `tau` in the angles of OpenQASM 3, and exact powers with negative exponents, such as
+  `pi*2^-1` in OpenQASM 2.
+- `analysis.graphEquivalence`, which compares diagrams in which qubits start and end, without
+  computing their matrices, and returns the exact ratio of proportional ones.
+- `GeoZxError.limit`, the option whose limit was exceeded, such as `maxWork`. The message names it
+  too.
+
+### Changed
+
+- The package contains GeoZX 0.0.2.
+- `simplify.reduce` adds fewer spiders at the inputs and outputs.
+
+### Fixed
+
+- `^` in the angles of OpenQASM 3 was read as the power. There it is another operation, and now
+  gives `Unsupported`.
+- A division of integers in the angles of OpenQASM 3, such as `1/2*pi`, was read as a fraction.
+  There the remainder is dropped, and a division with a remainder now gives `Unsupported`. Write
+  `1.0/2*pi` or `pi/2`. Files in OpenQASM 2 are read as before.
+
 ## [0.0.1] - 2027-01-01
 
 ### Added

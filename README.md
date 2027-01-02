@@ -20,11 +20,12 @@ Available:
 - Simplifying whole diagrams, or graph-like diagrams step by step with local complementation, pivoting and fusion of phase gadgets
 - Extracting circuits from diagrams, and routing CNOTs on a coupling graph
 - Optimizing circuits: merging phases, cancelling gates, lowering the number of T gates, and rebuilding circuits from Pauli rotations with fewer CNOTs
-- Deciding whether two circuits are equal, and exact amplitudes of circuits
+- Deciding whether two circuits are equal, or two diagrams in which qubits start and end, and exact amplitudes of circuits
 - Finding and checking gflow and Pauli flow, and turning diagrams into measurement patterns
 - Pauli webs: the stabilizers and detecting regions of diagrams, and the effect of Pauli errors
 - Estimating the transport cost, and moving diagrams between dimensions
 - Cut ranks of states whose qubits have positions, and their geometric evaluation
+- Lower bounds for the cut ranks of a tensor near a product of shared indices, when one error is divisible by a power of 2 and another is small in size
 - Comparing the linear maps and transport costs of two diagrams, and rewriting without raising the cost
 - Simplifying diagrams with several sites, finding their flows and extracting circuits, while inputs and outputs keep their sites
 - Reading circuits (OpenQASM, `.qc`, `.tfc`, Quipper) and diagrams in JSON, writing them (except `.tfc`), and translating circuits to diagrams
@@ -32,7 +33,7 @@ Available:
 Not available yet:
 
 - From GeoZX: stabilizer simulation, and routing with weighted couplings
-- The arithmetic part of tensor geometry, such as the bounds of GeoZX on cut ranks under two kinds of errors. Only the geometric part is available, through cut ranks and transport costs.
+- Most of the arithmetic part of tensor geometry, such as spectral functionals and primes other than 2
 
 ## Installation
 

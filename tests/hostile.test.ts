@@ -161,6 +161,7 @@ describe("maxGates", () => {
     const qc = ".v a\nBEGIN\nX a\nH a\nEND";
     expect(io.parseQc(qc, { maxGates: 2 }).gates.length).toBe(2);
     expect(codeOf(() => io.parseQc(qc, { maxGates: 1 }))).toBe("CircuitLimit");
+    expect(() => io.parseQc(qc, { maxGates: 1 })).toThrowError(expect.objectContaining({ limit: "maxGates" }) as Error);
     // A negative control adds two X gates.
     const quipper = 'Inputs: 0:Qbit, 1:Qbit\nQGate["not"](0) with controls=[-1]\nOutputs: 0:Qbit, 1:Qbit';
     expect(io.parseQuipper(quipper, { maxGates: 3 }).gates.length).toBe(3);

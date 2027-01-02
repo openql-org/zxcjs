@@ -15,11 +15,12 @@ import instantiate, {
   teleportPhases,
   type WasmCircuitGraph,
   WasmGraph,
+  WasmLabels,
   WasmPlacedState,
 } from "./wasm/geozx_wasm.js";
 
 /** Supported boundary version, equal to `abi_version` in `crates/geozx-wasm`. */
-const ABI_VERSION = 9;
+const ABI_VERSION = 11;
 
 /** Location or content of the `.wasm` file. The bundled file is the default. */
 export type WasmSource = string | URL | Request | Response | BufferSource | WebAssembly.Module;
@@ -130,5 +131,10 @@ export function createPlacedState(
   return new WasmPlacedState(...args);
 }
 
-export type { WasmGraph, WasmPlacedState };
+export function createLabels(...args: ConstructorParameters<typeof WasmLabels>): WasmLabels {
+  requireReady();
+  return new WasmLabels(...args);
+}
+
+export type { WasmGraph, WasmLabels, WasmPlacedState };
 export type { WasmLocated, WasmMatch, WasmPattern } from "./wasm/geozx_wasm.js";

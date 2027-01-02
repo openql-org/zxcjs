@@ -8,6 +8,7 @@
 export type CoreErrorCode =
   | "ZeroDenominator"
   | "UnsupportedPhase"
+  | "UnsupportedCoefficient"
   | "EvaluationLimit"
   | "RankLimit"
   | "StabilizerLimit"
@@ -86,14 +87,25 @@ export type BoundaryErrorCode =
 
 export type GeoZxErrorCode = CoreErrorCode | BoundaryErrorCode;
 
+export interface GeoZxErrorOptions extends ErrorOptions {
+  readonly limit?: string | undefined;
+}
+
 /** The error thrown by zxcjs; `code` tells its kind. */
 export class GeoZxError extends Error {
   override readonly name = "GeoZxError";
   readonly code: GeoZxErrorCode;
+  /**
+   * The option whose limit was exceeded, such as `maxWork`. For `EvaluationLimit` it is a field of
+   * the option `limits`, if the function has that option. It is undefined for other errors, and for
+   * a size that no option allows.
+   */
+  readonly limit: string | undefined;
 
-  constructor(code: GeoZxErrorCode, detail: string, options?: ErrorOptions) {
+  constructor(code: GeoZxErrorCode, detail: string, options?: GeoZxErrorOptions) {
     super(detail === code ? code : `${code}: ${detail}`, options);
     this.code = code;
+    this.limit = options?.limit;
   }
 }
 
@@ -106,14 +118,14 @@ export function call<T>(operation: () => string): T {
   }
 }
 
-/** Converts the `"code|detail"` string thrown by the boundary to a typed error. */
+/** Converts the string `"code|detail"` or `"code:limit|detail"` of the boundary to a typed error. */
 export function fromWasm(thrown: unknown): GeoZxError {
   if (thrown instanceof GeoZxError) return thrown;
   if (typeof thrown === "string") {
     const separator = thrown.indexOf("|");
     if (separator > 0) {
-      const code = thrown.slice(0, separator) as GeoZxErrorCode;
-      return new GeoZxError(code, thrown.slice(separator + 1));
+      const [code, limit] = thrown.slice(0, separator).split(":") as [GeoZxErrorCode, string?];
+      return new GeoZxError(code, thrown.slice(separator + 1), { limit });
     }
   }
   const detail = thrown instanceof Error ? thrown.message : String(thrown);

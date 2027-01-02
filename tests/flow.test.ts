@@ -307,6 +307,7 @@ describe("measurement patterns", () => {
       for (const [i, q] of place.entries()) place[i] = q === a ? b : q === b ? a : q;
     }
     expect(place).toEqual([...place].sort((a, b) => a - b));
+    expect(pattern.outputQubits).toEqual(place);
     // `perform` reads the outputs in ascending order.
     const outcomes = pattern.measurements.map(() => true);
     expectSame(patternMap(pattern, outcomes), graphMap(graph));

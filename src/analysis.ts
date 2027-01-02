@@ -44,6 +44,25 @@ export interface DecomposedValue {
   readonly terms: number;
 }
 
+export type GraphEquivalence =
+  /** The linear maps are equal, including their scalars. */
+  | { readonly type: "equal" }
+  /**
+   * The linear map of the first diagram is `numerator` times `factor` divided by `denominator`
+   * times that of the second, and neither is zero. The denominator is odd and positive, and the
+   * fraction is in lowest terms.
+   */
+  | {
+      readonly type: "proportional";
+      readonly numerator: ExactScalar;
+      readonly denominator: bigint;
+      readonly factor: Factor;
+    }
+  /** The linear maps differ by more than a number, or one of them is zero. */
+  | { readonly type: "different" }
+  /** Phases remain that are not multiples of π/4. The linear maps may be equal or not. */
+  | { readonly type: "undecided" };
+
 const SIZE = ["maxQubits", "maxGates"] as const;
 const DECOMPOSITION = ["maxTerms", "maxWork"] as const;
 
@@ -64,6 +83,28 @@ export function equivalence(
   >(() => circuits.equivalence(first.qubits, a, second.qubits, b, text));
   if (raw.type !== "proportional") return raw;
   return { ...raw, scalar: toScalar(raw.scalar), factor: toFactor(raw.factor) };
+}
+
+/**
+ * Compares the linear maps of two diagrams of dimension 0 with the same numbers of inputs and
+ * outputs. Qubits can start and end within them, so the maps need not be unitary.
+ *
+ * It computes the traces of products of the two maps as in `closedValue`, and not their matrices.
+ * The time grows exponentially with the number of phases that are odd multiples of π/4 and stay
+ * after the simplification. The limits apply to each of the traces.
+ */
+export function graphEquivalence(
+  first: Graph,
+  second: Graph,
+  options: Omit<DecompositionOptions, keyof CircuitLimits> = {},
+): GraphEquivalence {
+  const text = limitText(options, DECOMPOSITION);
+  const raw = JSON.parse(access.pair(first, second, (a, b) => a.graphEquivalence(b, text))) as
+    | Exclude<GraphEquivalence, { type: "proportional" }>
+    | { type: "proportional"; numerator: RawScalar; denominator: string; factor: RawFactor };
+  if (raw.type !== "proportional") return raw;
+  const { type, numerator, denominator, factor } = raw;
+  return { type, numerator: toScalar(numerator), denominator: BigInt(denominator), factor: toFactor(factor) };
 }
 
 function toValue({ value, terms }: { value: RawScalar; terms: number }): DecomposedValue {

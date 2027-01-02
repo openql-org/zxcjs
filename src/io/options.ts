@@ -34,8 +34,8 @@ const DEFAULT_MAX_GATES = 1_000_000;
 /** Largest depth of parentheses in an angle and of definitions that use each other. */
 export const MAX_NESTING = 200;
 
-export function failure(line: number, detail: string, code: GeoZxErrorCode = "ParseError") {
-  return new GeoZxError(code, `line ${line}: ${detail}`);
+export function failure(line: number, detail: string, code: GeoZxErrorCode = "ParseError", limit?: string) {
+  return new GeoZxError(code, `line ${line}: ${detail}`, { limit });
 }
 
 /** Runs an action and adds the line number to its errors. */
@@ -45,7 +45,7 @@ export function atLine<T>(line: number, action: () => T): T {
   } catch (error) {
     if (!(error instanceof GeoZxError) || error.message.includes("line ")) throw error;
     const code = error.code === "InvalidArgument" ? "ParseError" : error.code;
-    throw failure(line, error.message.replace(`${error.code}: `, ""), code);
+    throw failure(line, error.message.replace(`${error.code}: `, ""), code, error.limit);
   }
 }
 
@@ -65,5 +65,5 @@ export function gateLimit(options: ParseOptions): number {
 export const workLimit = (gates: number, perGate: number) => Math.max(gates, 1000) * perGate;
 
 export function tooManyGates(line: number, limit: number): GeoZxError {
-  return failure(line, `more than ${limit} gates; raise maxGates to allow it`, "CircuitLimit");
+  return failure(line, `more than ${limit} gates; raise maxGates to allow it`, "CircuitLimit", "maxGates");
 }

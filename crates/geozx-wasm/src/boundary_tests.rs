@@ -10,7 +10,7 @@ use crate::analysis::{
     basic_gates, circuit_amplitude, equivalence, local, reduce_t, synthesize, teleport,
 };
 use crate::circuit::circuit_graph;
-use crate::metric::WasmPlacedState;
+use crate::metric::{WasmLabels, WasmPlacedState};
 use crate::optimize::{optimize_phases, route_circuit};
 use crate::{Outcome, WasmGraph, expected};
 
@@ -75,7 +75,7 @@ fn matrix(g: &WasmGraph) -> String {
 
 #[test]
 fn versions_and_translated_circuits() {
-    assert_eq!(crate::abi_version(), 9);
+    assert_eq!(crate::abi_version(), 11);
     let mut result = circuit_graph(1, vec![0], "rz 0 1/2", 100).unwrap();
     // rz(π/2) = exp(-iπ/4) · diag(1, i)
     assert_eq!(result.sqrt2_power(), "0");
@@ -203,7 +203,7 @@ fn diagrams_are_combined_and_moved() {
     assert_eq!(approximate, [1., 0., 0., 0., 0., 0., 1., 0.]);
     assert_eq!(
         code(z.evaluate(Some(0), Some(0), Some(0))),
-        "EvaluationLimit"
+        "EvaluationLimit:maxEdges"
     );
 
     let placed = z.embed_at(vec![1., 2.]).unwrap();
@@ -398,6 +398,85 @@ fn located_diagrams_keep_their_ends() {
 }
 
 #[test]
+fn shared_labels_bound_cut_ranks() {
+    let wire = |sizes, members, points, dimension, coordinates| {
+        WasmLabels::new(vec![2], sizes, members, points, dimension, coordinates)
+    };
+    let plane = wire(vec![2], vec![0, 1], 2, 2, vec![0., 0., 3., 4.]).unwrap();
+    assert_eq!(plane.cut_rank(vec![1, 0]), Ok(2));
+    assert_eq!(plane.cut_rank(vec![1, 1]), Ok(1));
+    assert_eq!(plane.weighted_length(), Ok(5.));
+    // Y = [[1, 0], [0, 1]], Z = Y - G and G = [[0, 4], [0, 0]]: q = 2 and b = 0.
+    let identity = "1,0,0,0,0;0,0,0,0,0;0,0,0,0,0;1,0,0,0,0;";
+    let main = "1,0,0,0,0;-4,0,0,0,0;0,0,0,0,0;1,0,0,0,0;";
+    let divisible = "0,0,0,0,0;4,0,0,0,0;0,0,0,0,0;0,0,0,0,0;";
+    assert_eq!(
+        plane
+            .two_error_bound(main, divisible, "maxEntries=4")
+            .unwrap(),
+        r#"{"denominatorBits":0,"errorRatioSquared":0,"retainedRankRatio":1,"divisibilityBits":2,"functionalLowerBound":5}"#
+    );
+    let zero = "0,0,0,0,0;0,0,0,0,0;0,0,0,0,0;0,0,0,0,0;";
+    let space = wire(vec![2], vec![0, 1], 2, 3, vec![0., 0., 0., 1., 0., 0.]).unwrap();
+    assert_eq!(
+        space.two_error_bound(identity, zero, "").unwrap(),
+        r#"{"denominatorBits":0,"errorRatioSquared":0,"retainedRankRatio":1}"#
+    );
+    let bound = |main: &str, options: &str| code(plane.two_error_bound(main, zero, options));
+    assert_eq!(
+        bound(identity, "maxEntries=3"),
+        "EvaluationLimit:maxEntries"
+    );
+    assert_eq!(bound(identity, "other=3"), "InvalidArgument");
+    assert_eq!(bound("1,0,0,0,0;", ""), "ShapeMismatch");
+    assert_eq!(bound("1,0,0,0;", ""), "InvalidArgument");
+    assert_eq!(bound("1,0,0,0,-1;", ""), "InvalidArgument");
+    assert_eq!(bound("x,0,0,0,0;", ""), "InvalidArgument");
+
+    let point = wire(vec![2], vec![0, 1], 2, 0, vec![]).unwrap();
+    assert_eq!(point.weighted_length(), Ok(0.));
+    let refused = [
+        wire(vec![2], vec![0], 1, 1, vec![0.]),
+        wire(vec![1], vec![1], 1, 1, vec![0.]),
+        wire(vec![1], vec![0], 1, 1, vec![]),
+    ];
+    for labels in refused {
+        assert_eq!(code(labels), "InvalidArgument");
+    }
+    assert_eq!(code(wire(vec![0], vec![], 1, 1, vec![0.])), "ShapeMismatch");
+    assert_eq!(
+        code(wire(vec![1], vec![0], 1, 1, vec![f64::NAN])),
+        "NonFiniteCoordinate"
+    );
+    let size = 1 << 31;
+    let large = WasmLabels::new(
+        vec![size; 2],
+        vec![2; 2],
+        vec![0, 1, 0, 1],
+        2,
+        1,
+        vec![0., 1.],
+    )
+    .unwrap();
+    assert_eq!(code(large.cut_rank(vec![1, 0])), "EvaluationLimit");
+    let huge = WasmLabels::new(
+        vec![size; 3],
+        vec![2; 3],
+        vec![0, 1, 0, 1, 0, 1],
+        2,
+        1,
+        vec![0., 1.],
+    );
+    assert_eq!(code(huge.unwrap().cut_rank(vec![1, 0])), "EvaluationLimit");
+    let far = wire(vec![2], vec![0, 1], 2, 1, vec![-f64::MAX, f64::MAX]).unwrap();
+    assert_eq!(code(far.weighted_length()), "GeometryOverflow");
+    assert_eq!(
+        code(far.two_error_bound(identity, zero, "")),
+        "GeometryOverflow"
+    );
+}
+
+#[test]
 fn placed_states_are_estimated() {
     // The cut between two joined qubits has the rank 2 between the positions 0 and 3.
     let pair = |dimension: u32, coordinates: Vec<f64>| {
@@ -581,7 +660,7 @@ fn flows_and_patterns_are_described() {
     assert!(pattern.branch(vec![0; count], false, None).is_ok());
     assert_eq!(
         code(pattern.branch(vec![0; count], true, Some(1))),
-        "ConstructionLimit"
+        "ConstructionLimit:maxVertices"
     );
 }
 
@@ -844,12 +923,67 @@ fn reports_tell_before_from_after() {
 }
 
 #[test]
+fn diagrams_are_compared_by_their_traces() {
+    let (identity, _) = wire(0, "Z");
+    let compare = |second: &WasmGraph, options: &str| identity.graph_equivalence(second, options);
+    assert_eq!(compare(&identity, "").unwrap(), r#"{"type":"equal"}"#);
+    // The number 1 + exp(i pi/4) is not a root of unity times a power of sqrt(2), and its square
+    // of the absolute value is sqrt(2) (1 + sqrt(2)), where 1 + sqrt(2) has the norm -1.
+    let with = |numerator: &str, denominator: &str| {
+        let (mut graph, _) = wire(0, "Z");
+        graph
+            .add_vertex("Z", 0, Some(numerator.into()), Some(denominator.into()))
+            .unwrap();
+        graph
+    };
+    let text = compare(&with("1", "4"), "").unwrap();
+    assert!(
+        text.starts_with(r#"{"type":"proportional","numerator":["#),
+        "{text}"
+    );
+    assert!(text.contains(r#""denominator":"1","factor":["#), "{text}");
+    assert_eq!(
+        compare(&with("1", "1"), "").unwrap(),
+        r#"{"type":"different"}"#
+    );
+    assert_eq!(
+        compare(&with("1", "3"), "").unwrap(),
+        r#"{"type":"undecided"}"#
+    );
+    assert_eq!(
+        code(compare(&identity, "maxWork=0")),
+        "GraphLikeLimit:maxWork"
+    );
+    assert_eq!(code(compare(&identity, "maxGates=1")), "InvalidArgument");
+    assert_eq!(
+        code(compare(&WasmGraph::new(0), "")),
+        "BoundaryTypeMismatch"
+    );
+}
+
+#[test]
+fn errors_name_the_option_to_raise() {
+    let text = |limit| crate::encode(geozx::Error::SpectrumLimit(limit));
+    assert_eq!(
+        text(Some("max_cut_evaluations")),
+        "SpectrumLimit:maxCutEvaluations|maxCutEvaluations is exceeded"
+    );
+    assert_eq!(text(None), "SpectrumLimit|SpectrumLimit");
+}
+
+#[test]
 fn every_limit_reaches_its_own_setting() {
     // Two edges and a matrix of four entries.
     let (g, _) = wire(0, "Z");
     assert!(g.evaluate(Some(2), Some(4), None).is_ok());
-    assert_eq!(code(g.evaluate(None, Some(3), None)), "EvaluationLimit");
-    assert_eq!(code(g.evaluate(Some(1), None, None)), "EvaluationLimit");
+    assert_eq!(
+        code(g.evaluate(None, Some(3), None)),
+        "EvaluationLimit:maxEntries"
+    );
+    assert_eq!(
+        code(g.evaluate(Some(1), None, None)),
+        "EvaluationLimit:maxEdges"
+    );
 
     let gates = "h 0\n".to_string() + &"t 0\nh 0\n".repeat(6);
     let amplitude = |options: &str| circuit_amplitude(1, &gates, "0", "0", options);
@@ -860,6 +994,12 @@ fn every_limit_reaches_its_own_setting() {
 
     let g = graph_like(1, "h 0\nt 0\nh 0");
     assert!(g.extract_pattern("exact=1 maxWork=99999").is_ok());
+    let limited = |options: &str| code(g.extract_pattern(options));
+    assert_eq!(
+        limited("exact=0 maxFlowWork=0"),
+        "PauliFlowLimit:maxFlowWork"
+    );
+    assert_eq!(limited("exact=0 maxWork=0"), "ExtractionLimit:maxWork");
     assert!(
         g.extract_pattern("exact=1 maxFlowWork=1 maxWork=99999")
             .is_err()

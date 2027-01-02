@@ -1,6 +1,6 @@
 {
   "name": "@zxcjs/zxcjs",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "ZX-calculus library for TypeScript, powered by the GeoZX Rust core",
   "keywords": [
     "zx-calculus",

@@ -163,7 +163,7 @@ function siteArgument(handle: WasmGraph, { site }: VertexOptions): SiteId {
   return checkId(id, "site");
 }
 
-function decimal(value: bigint, name: string): string {
+export function decimal(value: bigint, name: string): string {
   if (typeof value !== "bigint") {
     throw invalid(`${name} must be a bigint`);
   }
