@@ -60,7 +60,7 @@ const codeOf = async (action: () => unknown) => {
 const works = () => new zxcjs.Graph().snapshot().vertices.length === 0;
 
 it("can be initialized after a file of another version", async () => {
-  for (const version of [9, 11]) {
+  for (const version of [10, 12]) {
     expect(await codeOf(() => zxcjs.init(moduleWithAbi(version)))).toBe("IncompatibleWasm");
     expect(await codeOf(works)).toBe("NotInitialized");
   }
@@ -100,7 +100,7 @@ it.each([
 });
 
 it("reads the version of a module whose function calls an import", async () => {
-  await expect(zxcjs.init(moduleWithImport(8))).rejects.toThrowError("expected ABI 10, got 8");
+  await expect(zxcjs.init(moduleWithImport(8))).rejects.toThrowError("expected ABI 11, got 8");
 });
 
 it("fetches the bundled file by default in browsers", async () => {

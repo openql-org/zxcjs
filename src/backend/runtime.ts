@@ -20,7 +20,7 @@ import instantiate, {
 } from "./wasm/geozx_wasm.js";
 
 /** Supported boundary version, equal to `abi_version` in `crates/geozx-wasm`. */
-const ABI_VERSION = 10;
+const ABI_VERSION = 11;
 
 /** Location or content of the `.wasm` file. The bundled file is the default. */
 export type WasmSource = string | URL | Request | Response | BufferSource | WebAssembly.Module;

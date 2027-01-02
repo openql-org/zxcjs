@@ -139,7 +139,7 @@ impl WasmLabels {
         let side = self.points.iter().map(|&point| side.get(point) == Some(&1));
         let rank = self.product.cut_rank(&side.collect::<Vec<_>>());
         let rank = rank.map_err(encode)?;
-        u32::try_from(rank).map_err(|_| encode(Error::EvaluationLimit))
+        u32::try_from(rank).map_err(|_| encode(Error::EvaluationLimit(None)))
     }
 
     #[wasm_bindgen(js_name = weightedLength)]
@@ -513,9 +513,12 @@ mod tests {
         );
         assert_eq!(
             code(state("graph", &pair, &[0., 3.], "maxEntries=3")),
-            "RankLimit"
+            "RankLimit:maxEntries"
         );
-        assert_eq!(code(placed.estimate(None, "maxFactors=1")), "SpectrumLimit");
+        assert_eq!(
+            code(placed.estimate(None, "maxFactors=1")),
+            "SpectrumLimit:maxFactors"
+        );
         // The number of coordinates must not wrap around.
         let huge = WasmPlacedState::new("graph", 0, 0, vec![], u32::MAX, vec![], "");
         assert_eq!(huge.unwrap().factors(), 0);

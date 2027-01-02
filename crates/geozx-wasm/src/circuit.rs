@@ -287,7 +287,7 @@ mod tests {
             assert!(code(&gates).starts_with("InvalidArgument|"), "{bad}");
         }
         assert!(code("rz 0 1/0").starts_with("ZeroDenominator|"));
-        assert!(code(&"x 0\n".repeat(99)).starts_with("ConstructionLimit|"));
+        assert!(code(&"x 0\n".repeat(99)).starts_with("ConstructionLimit:maxVertices|"));
         assert_eq!(code("barrier 0,1\nid 0"), "");
     }
 

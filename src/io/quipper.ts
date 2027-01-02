@@ -214,6 +214,7 @@ class QuipperParser {
         1,
         `the expansion to ${gates} gates is more than maxGates allows; to read one subroutine, set subroutine to one of: ${names.join(", ")}`,
         "CircuitLimit",
+        "maxGates",
       );
     }
   }

@@ -72,7 +72,7 @@ Prepare such steps and show them; the person runs them or tells you to.
   - `optimize.rs`: local complementation, pivoting, phase gadgets, extraction from
     diagrams, merging phases between CNOTs, and routing;
   - `analysis.rs`: the simplification strategies and extraction from their results, the
-    other optimizations of circuits, the equivalence check and amplitudes;
+    other optimizations of circuits, the equivalence checks and amplitudes;
   - `flow.rs`: flows, measurement patterns and Pauli webs;
   - `metric.rs`: cut ranks, the two-error bound, the comparison of costs and the hub realization.
 - A function that takes options rejects unknown names with `checkOptions` in

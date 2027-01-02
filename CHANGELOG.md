@@ -16,6 +16,15 @@ While the version is 0.x, any release may change the public API.
 - `MeasurementPattern.outputQubits`, the qubits that hold the outputs after all commands.
 - `**` and `tau` in the angles of OpenQASM 3, and exact powers with negative exponents, such as
   `pi*2^-1` in OpenQASM 2.
+- `analysis.graphEquivalence`, which compares diagrams in which qubits start and end, without
+  computing their matrices, and returns the exact ratio of proportional ones.
+- `GeoZxError.limit`, the option whose limit was exceeded, such as `maxWork`. The message names it
+  too.
+
+### Changed
+
+- The package contains GeoZX 0.0.2.
+- `simplify.reduce` adds fewer spiders at the inputs and outputs.
 
 ### Fixed
 

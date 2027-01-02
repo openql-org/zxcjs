@@ -285,7 +285,7 @@ class QasmParser {
   #list(count: number, line: number): void {
     this.#listed += count;
     if (this.#listed > this.#limit + MAX_QUBITS) {
-      throw failure(line, "too many qubits in statements without gates", "CircuitLimit");
+      throw failure(line, "too many qubits in statements without gates", "CircuitLimit", "maxGates");
     }
   }
 
@@ -552,7 +552,7 @@ class QasmParser {
     if (this.#gates > this.#limit) throw tooManyGates(line, this.#limit);
     this.#tokens += (definition?.work ?? 0) * count;
     if (this.#tokens > this.#tokenLimit) {
-      throw failure(line, `too much work to expand ${name}; raise maxGates to allow it`, "CircuitLimit");
+      throw failure(line, `too much work to expand ${name}; raise maxGates to allow it`, "CircuitLimit", "maxGates");
     }
     for (const qubit of operands.flat()) {
       if (this.#measured.has(qubit)) throw failure(line, "a gate after a measurement", "Unsupported");

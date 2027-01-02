@@ -13,8 +13,9 @@ use geozx::phase_teleportation::{TeleportationOptions, teleport_phases};
 use geozx::program::Program;
 use geozx::rewrite::{SemanticVerification, Verification};
 use geozx::simplify::{
-    DecompositionLimits, DecompositionReport, Equivalence, Level, SimplifyOptions, amplitude,
-    check_equivalence, evaluate_closed, extract_program, simplify,
+    DecompositionLimits, DecompositionReport, DiagramEquivalence, Equivalence, Level,
+    SimplifyOptions, amplitude, check_diagram_equivalence, check_equivalence, evaluate_closed,
+    extract_program, simplify,
 };
 use geozx::t_reduction::{TReductionOptions, reduce_t_count};
 use wasm_bindgen::prelude::*;
@@ -142,6 +143,27 @@ impl WasmGraph {
         let limits = decomposition(Settings::parse(options)?)?;
         let report = evaluate_closed(&self.graph, limits).map_err(encode)?;
         Ok(json_decomposition(report))
+    }
+
+    /// Compares the linear maps of two diagrams in which qubits can start or end.
+    #[wasm_bindgen(js_name = graphEquivalence)]
+    pub fn graph_equivalence(&self, second: &WasmGraph, options: &str) -> Outcome<String> {
+        let limits = decomposition(Settings::parse(options)?)?;
+        let result = check_diagram_equivalence(&self.graph, &second.graph, limits);
+        Ok(match result.map_err(encode)? {
+            DiagramEquivalence::Equal => r#"{"type":"equal"}"#.into(),
+            DiagramEquivalence::Different => r#"{"type":"different"}"#.into(),
+            DiagramEquivalence::Undecided => r#"{"type":"undecided"}"#.into(),
+            DiagramEquivalence::Proportional {
+                numerator,
+                denominator,
+                factor,
+            } => format!(
+                r#"{{"type":"proportional","numerator":{},"denominator":"{denominator}","factor":{}}}"#,
+                json_scalar(numerator),
+                json_factor(factor)
+            ),
+        })
     }
 
     /// The linear map in floating point: real and imaginary parts in turn, in row-major order.

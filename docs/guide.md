@@ -131,7 +131,7 @@ console.log(routed.circuit.gates, routed.cnotCountAfter);
 - The level `thirdOrder` can leave fewer T phases than `full`, but circuits can often not be extracted from its result. `reduceT` works on circuits and always returns one.
 - `optimize.basicGates(circuit, { ancillas: 2 })` adds two qubits that start and end in the state 0. With enough of them, `mcx` needs no phases finer than π/4.
 - `simplify.graphLike`, `clifford` and `phaseGadgets` change a diagram in place and record each step. `reduce` is much faster on large diagrams, but adds spiders with phase 0 at the inputs and outputs, so a small diagram can grow.
-- By default, circuits have at most 64 qubits and 10,000 gates here and in `analysis`; `maxQubits` and `maxGates` change this. Exceeding a limit gives an error such as `ProgramLimit`.
+- By default, circuits have at most 64 qubits and 10,000 gates here and in `analysis`; `maxQubits` and `maxGates` change this. Exceeding a limit gives an error such as `ProgramLimit`, whose `limit` names the option to raise.
 - The functions that take a circuit translate all gates to `h`, `cx`, and Z and X phases. Qubits can start or end within the circuit, but one that starts again after its end gives `Unsupported`.
 - As in rewriting, results are compared exactly by default, which only small diagrams with phases that are multiples of π/4 allow. `{ verification: "notRequested" }` skips the comparison. The sizes of diagrams and circuits have limits of their own, such as `maxVertices` and `maxGates`.
 
@@ -150,10 +150,10 @@ analysis.closedValue(closed).value; // 2
 
 `equivalence` simplifies one circuit followed by the inverse of the other, which works for many qubits. `undecided` means that neither equality nor a difference was found. `amplitude` and `closedValue` need phases that are multiples of π/4, and their work grows exponentially with the number of T gates left after simplification. `graph.evaluateApproximate()` gives the matrix of a small diagram with any phases in floating point.
 
-These functions need circuits in which all qubits exist from the start to the end. Small circuits with ancillas can be compared exactly as diagrams, by their matrices:
+`equivalence` and `amplitude` need circuits in which all qubits exist from the start to the end. `graphEquivalence` compares diagrams, in which qubits can also start and end:
 
 ```ts
-import { Circuit, quantitative } from "@zxcjs/zxcjs";
+import { analysis, Circuit } from "@zxcjs/zxcjs";
 
 // S on qubit 0, through an ancilla that starts and ends in the state 0
 const ancilla = new Circuit(2, { inputs: [0] })
@@ -161,8 +161,10 @@ const ancilla = new Circuit(2, { inputs: [0] })
 const one = new Circuit(1).add("s", [0]).toGraph();
 const other = ancilla.toGraph();
 for (const { graph, factor } of [one, other]) graph.multiply(factor); // the whole scalar
-quantitative.compare(one.graph, other.graph).semantics.relation; // "equal", "different" or "unknown"
+analysis.graphEquivalence(one.graph, other.graph).type; // "equal", "proportional", "different" or "undecided"
 ```
+
+Proportional diagrams also give the exact ratio: the first is `numerator` times `factor` divided by `denominator` times the second. The phases must be multiples of π/4, except those that the simplification removes; otherwise the result is `undecided`. An exceeded limit is an error and not `undecided`. The work grows as for `amplitude`. Both diagrams must have dimension 0; `quantitative.compare` compares small diagrams with sites.
 
 ## Flows and measurement patterns
 
