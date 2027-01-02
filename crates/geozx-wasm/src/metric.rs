@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright 2027 OpenQL Project
 
-//! Passes diagrams to the cut ranks, the quantitative comparison and the hub realization of geozx.
+//! Passes diagrams to the cut ranks, the two-error bound, the quantitative comparison and the hub
+//! realization of geozx.
 //!
 //! Options have the format of `optimize`.
 
+use geozx::arithmetic_tensor::{LabelProduct, SharedLabel};
 use geozx::geometric::{LocatedCircuit, LocatedGraphLike, normalize_at};
 use geozx::graphlike::GraphLikeLimits;
 use geozx::quantitative::{
@@ -13,13 +15,17 @@ use geozx::quantitative::{
     simplify_nonincreasing,
 };
 use geozx::spectrum::{CutState, IntegrationMethod, PlacedState, SpectrumLimits, SpectrumOptions};
-use geozx::{BinaryMatrix, Error, EuclideanSpace, Point, RankLimits, WireCost};
+use geozx::tensor_network::Tensor;
+use geozx::{
+    BinaryMatrix, Cyclotomic8, Error, EuclideanSpace, EvaluationLimits, Point, RankLimits, SiteId,
+    WireCost,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::optimize::{Settings, json_extracted, json_reduction};
 use crate::{
     Outcome, WasmGraph, WasmMatch, encode, evaluation_limits, invalid, json_list, json_report,
-    parse_rule, semantics_name, variant_name,
+    parse_integer, parse_rule, semantics_name, variant_name,
 };
 
 fn take_rank_limits(settings: &mut Settings, limits: &mut RankLimits) {
@@ -43,6 +49,134 @@ fn take_spectrum_limits(settings: &mut Settings) -> SpectrumLimits {
     settings.take("maxDirections", &mut limits.max_directions);
     settings.take("maxCutEvaluations", &mut limits.max_cut_evaluations);
     limits
+}
+
+/// A space with a site for each of `count` points, which have `dimension` coordinates each.
+fn place(
+    count: usize,
+    dimension: usize,
+    coordinates: &[f64],
+) -> Outcome<(EuclideanSpace, Vec<SiteId>)> {
+    if count.checked_mul(dimension) != Some(coordinates.len()) {
+        return Err(invalid("each factor needs one position"));
+    }
+    let mut space = EuclideanSpace::new(dimension);
+    let sites = match space.standard_site() {
+        Some(site) => vec![site; count],
+        None => {
+            let mut add = |point: &[f64]| space.add_site(Point::new(point.to_vec())?);
+            let sites = coordinates.chunks_exact(dimension).map(&mut add);
+            sites.collect::<Result<_, Error>>().map_err(encode)?
+        }
+    };
+    Ok((space, sites))
+}
+
+/// A product of shared labels on points.
+#[wasm_bindgen]
+pub struct WasmLabels {
+    product: LabelProduct,
+    /// The point of each axis.
+    points: Vec<usize>,
+}
+
+impl WasmLabels {
+    /// Reads the entries of a tensor, each as four coefficients and an exponent.
+    fn tensor(&self, entries: &str) -> Outcome<Tensor<Cyclotomic8>> {
+        let labels = self.product.labels().iter();
+        let dimensions = labels.flat_map(|l| l.sites.iter().map(|_| l.dimension));
+        let entry = |text: &str| {
+            let numbers: Vec<_> = text.split(',').map(parse_integer).collect::<Outcome<_>>()?;
+            let [a, b, c, d, exponent] = numbers[..] else {
+                return Err(invalid("an entry needs five numbers"));
+            };
+            let exponent = u32::try_from(exponent).map_err(invalid)?;
+            Ok(Cyclotomic8::new([a, b, c, d], exponent))
+        };
+        let data = entries.split_terminator(';').map(entry);
+        Tensor::new(dimensions.collect(), data.collect::<Outcome<_>>()?).map_err(encode)
+    }
+}
+
+#[wasm_bindgen]
+impl WasmLabels {
+    /// `dimensions` and `sizes` hold the dimension and the number of points of each label, and
+    /// `members` the points of all labels, as positions in the list of points.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        dimensions: Vec<u32>,
+        sizes: Vec<u32>,
+        members: Vec<u32>,
+        points: u32,
+        dimension: u32,
+        coordinates: Vec<f64>,
+    ) -> Outcome<WasmLabels> {
+        let (space, sites) = place(points as usize, dimension as usize, &coordinates)?;
+        let points: Vec<_> = members.iter().map(|&point| point as usize).collect();
+        let mut rest = &points[..];
+        let mut labels = vec![];
+        for (&dimension, &size) in dimensions.iter().zip(&sizes) {
+            let (own, others) = rest
+                .split_at_checked(size as usize)
+                .ok_or_else(|| invalid("a label without its points"))?;
+            rest = others;
+            let site = |&point: &usize| {
+                let site = sites.get(point).copied();
+                site.ok_or_else(|| invalid(format_args!("there is no point {point}")))
+            };
+            labels.push(SharedLabel {
+                dimension: dimension as usize,
+                sites: own.iter().map(site).collect::<Outcome<_>>()?,
+            });
+        }
+        let product = LabelProduct::new(space, labels).map_err(encode)?;
+        Ok(WasmLabels { product, points })
+    }
+
+    /// `side` holds 0 or 1 for each point.
+    #[wasm_bindgen(js_name = cutRank)]
+    pub fn cut_rank(&self, side: Vec<u8>) -> Outcome<u32> {
+        let side = self.points.iter().map(|&point| side.get(point) == Some(&1));
+        let rank = self.product.cut_rank(&side.collect::<Vec<_>>());
+        let rank = rank.map_err(encode)?;
+        u32::try_from(rank).map_err(|_| encode(Error::EvaluationLimit))
+    }
+
+    #[wasm_bindgen(js_name = weightedLength)]
+    pub fn weighted_length(&self) -> Outcome<f64> {
+        self.product.weighted_length().map_err(encode)
+    }
+
+    #[wasm_bindgen(js_name = twoErrorBound)]
+    pub fn two_error_bound(&self, main: &str, divisible: &str, options: &str) -> Outcome<String> {
+        let mut settings = Settings::parse(options)?;
+        let mut limits = EvaluationLimits::default();
+        settings.take("maxEntries", &mut limits.max_entries);
+        settings.finish()?;
+        let (main, divisible) = (self.tensor(main)?, self.tensor(divisible)?);
+        let bound = self.product.two_error_bound(&main, &divisible, limits);
+        let bound = bound.map_err(encode)?;
+        // The functional is defined in every dimension, but geozx bounds it up to dimension two.
+        let functional = if self.product.space().dimension() > 2 {
+            None
+        } else {
+            let value = self.product.functional_lower_bound(&bound);
+            value.map_err(encode)?
+        };
+        let mut json = format!(
+            r#"{{"denominatorBits":{},"errorRatioSquared":{},"retainedRankRatio":{}"#,
+            bound.denominator_bits,
+            bound.error_ratio_squared,
+            bound.retained_rank_ratio()
+        );
+        if let Some(bits) = bound.divisibility_bits {
+            json += &format!(r#","divisibilityBits":{bits}"#);
+        }
+        if let Some(value) = functional {
+            json += &format!(r#","functionalLowerBound":{value}"#);
+        }
+        Ok(json + "}")
+    }
 }
 
 /// Handle that owns a state whose tensor factors have positions.
@@ -72,18 +206,7 @@ impl WasmPlacedState {
             _ => return Err(invalid(format_args!("unknown family: {family}"))),
         };
         let state = state.map_err(encode)?;
-        if columns.checked_mul(dimension) != Some(coordinates.len()) {
-            return Err(invalid("each factor needs one position"));
-        }
-        let mut space = EuclideanSpace::new(dimension);
-        let sites = match space.standard_site() {
-            Some(site) => vec![site; columns],
-            None => {
-                let mut add = |point: &[f64]| space.add_site(Point::new(point.to_vec())?);
-                let sites = coordinates.chunks_exact(dimension).map(&mut add);
-                sites.collect::<Result<_, Error>>().map_err(encode)?
-            }
-        };
+        let (space, sites) = place(columns, dimension, &coordinates)?;
         let placed = PlacedState::new(state, space, sites).map_err(encode)?;
         Ok(WasmPlacedState(placed))
     }

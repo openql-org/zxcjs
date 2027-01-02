@@ -8,6 +8,7 @@
 export type CoreErrorCode =
   | "ZeroDenominator"
   | "UnsupportedPhase"
+  | "UnsupportedCoefficient"
   | "EvaluationLimit"
   | "RankLimit"
   | "StabilizerLimit"

@@ -99,7 +99,7 @@ boundaries. The default is 2,000,000; exceeding it throws `CircuitLimit`.
 `io.writeQasm`, `io.writeQc`, `io.writeQuipper` and `io.writeGraph` (`.zxg`) return the text of a file. A gate or number that the format cannot hold gives `Unsupported`.
 
 - An angle such as `rz(0.3)` is not a rational multiple of π and gives `InexactAngle`. With `{ approximateAngles: true }` it is rounded to a multiple of π / 2^48.
-- Angles in OpenQASM 3 can use what OpenQASM 2 has, but not `**` or `tau`. A declaration cannot also assign, as in `bit b = measure q;`.
+- In OpenQASM 3 the power is `**`, and `tau` is 2π. Integers stay integers there, so `1/2*pi` would be 0; a division of integers with a remainder gives `Unsupported`, and so does `^`. Write `pi/2` or `1.0/2*pi`. A declaration cannot also assign, as in `bit b = measure q;`.
 - Measurements, resets and classical control give `Unsupported`. With `{ ignoreFinalMeasurements: true }` measurements at the end are left out.
 - Explicit `.c` constants prepare the variables missing from `.i`, in `.v` order,
   in the state 0 or 1. Without `.c`, all variables are inputs unless
@@ -150,6 +150,20 @@ analysis.closedValue(closed).value; // 2
 
 `equivalence` simplifies one circuit followed by the inverse of the other, which works for many qubits. `undecided` means that neither equality nor a difference was found. `amplitude` and `closedValue` need phases that are multiples of π/4, and their work grows exponentially with the number of T gates left after simplification. `graph.evaluateApproximate()` gives the matrix of a small diagram with any phases in floating point.
 
+These functions need circuits in which all qubits exist from the start to the end. Small circuits with ancillas can be compared exactly as diagrams, by their matrices:
+
+```ts
+import { Circuit, quantitative } from "@zxcjs/zxcjs";
+
+// S on qubit 0, through an ancilla that starts and ends in the state 0
+const ancilla = new Circuit(2, { inputs: [0] })
+  .add("init", [1]).add("cx", [0, 1]).add("s", [1]).add("cx", [0, 1]).add("term", [1]);
+const one = new Circuit(1).add("s", [0]).toGraph();
+const other = ancilla.toGraph();
+for (const { graph, factor } of [one, other]) graph.multiply(factor); // the whole scalar
+quantitative.compare(one.graph, other.graph).semantics.relation; // "equal", "different" or "unknown"
+```
+
 ## Flows and measurement patterns
 
 ```ts
@@ -170,7 +184,7 @@ pattern.dispose();
 `flow.pauliWebs(diagram)` finds the Pauli operators that a diagram preserves: `stabilizers`, which act on inputs and outputs, and `regions`, which detect errors. `flow.propagate(diagram, [{ edge, axis: "X" }])` tells which regions detect errors, and moves the errors to the inputs and outputs when that is possible.
 
 - `corrections` of a flow holds the correction set of each vertex, and those of a measurement the gates to apply.
-- For any outcomes, the commands of a pattern with their corrections give the linear map of the diagram up to `scalar` times `factor`, including the global phase. The diagram that `correctedBranch` returns contains both. The qubits that remain are the outputs, in ascending order; `pattern.qubits` is the assignment before the `swap` commands at the end.
+- For any outcomes, the commands of a pattern with their corrections give the linear map of the diagram up to `scalar` times `factor`, including the global phase. The diagram that `correctedBranch` returns contains both. `pattern.outputQubits` holds the qubits of the outputs after all commands; `pattern.qubits` is the assignment before the `swap` commands at the end.
 - By default, the exact comparison covers the branch in which all outcomes are 0. The others follow from the flow.
 - `found: false` means that the diagram has no flow of that kind, not that it has no circuit.
 - `findPauliFlow` also takes the measurements XZ, YZ and Z, except next to inputs. Patterns use only those that follow from the phases: XY, X and Y.
@@ -209,6 +223,23 @@ located.dispose();
 ```
 
 The linear map stays the same, but the transport cost can increase.
+
+`spectrum.LabelProduct` stands for indices that are shared by points. It gives the ranks across cuts, and bounds those of a tensor near it when one error is divisible by a power of 2 and another is small:
+
+```ts
+import { spectrum } from "@zxcjs/zxcjs";
+
+const wire = new spectrum.LabelProduct([{ dimension: 2, points: [0, 1] }], [[0, 0], [3, 4]]);
+wire.cutRank([true, false]); // 2
+wire.weightedLength(); // 5, the distance times log2(dimension)
+// The entries of the tensor and of the divisible error; the rest of the difference is the small error.
+const near = wire.twoErrorBound([1n, 8n, 0n, 1n], [0n, -8n, 0n, 0n]);
+near.retainedRankRatio; // 1: the rank stays at least 1 times that of the wire
+```
+
+- The entries are integers as `bigint`, or exact numbers as in `graph.evaluate().data`, which must be rational.
+- The bits in the result are exact. The ratio and the lengths are floating-point estimates, not proven bounds.
+- The bound is about cut ranks. It does not bound the cost of writing the tensor as a sum of several networks of wires.
 
 ## Comparing costs
 

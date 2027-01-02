@@ -37,7 +37,7 @@ it("exports only the documented functions", () => {
   expect(members(simplify)).toEqual([
     "basic", "clifford", "graphLike", "hadamard", "identity", "phaseGadgets", "reduce", "spider", "transport",
   ]);
-  expect(members(spectrum)).toEqual(["PlacedState", "cssState", "fromGraph", "graphState"]);
+  expect(members(spectrum)).toEqual(["LabelProduct", "PlacedState", "cssState", "fromGraph", "graphState"]);
 });
 
 describe("names of options", () => {
@@ -136,6 +136,8 @@ describe("names of options", () => {
     "spectrum.graphState": (o) => spectrum.graphState([[0]], undefined, o),
     "spectrum.cssState": (o) => spectrum.cssState([[1]], undefined, o),
     "spectrum.fromGraph": (o) => spectrum.fromGraph(new Graph(), o),
+    "labels.twoErrorBound": (o) =>
+      new spectrum.LabelProduct([{ dimension: 1, points: [0] }], [[0]]).twoErrorBound([1n], [0n], o),
     "state.log2CutRank": (o) => state().log2CutRank([true, false], o),
     "state.projectionIntegral": (o) => state().projectionIntegral([1], o),
     "state.estimate": (o) => state().estimate(o),
@@ -212,6 +214,7 @@ describe("names of options", () => {
     "spectrum.graphState": rank,
     "spectrum.cssState": rank,
     "spectrum.fromGraph": rank,
+    "labels.twoErrorBound": { maxEntries: 99 },
     "state.log2CutRank": rank,
     "state.projectionIntegral": projection,
     "state.estimate": { ...projection, planarDirections: 9, gaussianSamples: 9, seed: 1n },

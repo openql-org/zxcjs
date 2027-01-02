@@ -98,11 +98,14 @@ const bitLength = (n: bigint) => (n < 0n ? -n : n).toString(2).length;
 
 export function powerAngle(a: Angle, b: Angle): Angle {
   if (typeof a !== "number" && typeof b !== "number" && isZero(a.pi) && isZero(b.pi)) {
-    const { numerator: n, denominator } = b.plain;
+    const { numerator, denominator } = b.plain;
+    const negative = numerator < 0n && !isZero(a.plain);
+    const n = negative ? -numerator : numerator;
     // A number of k bits is at least 2^(k-1), so larger powers do not fit.
     const bits = Math.max(bitLength(a.plain.numerator), bitLength(a.plain.denominator));
     if (denominator === 1n && n >= 0n && n <= 1000n && (bits - 1) * Number(n) <= MAX_BITS) {
-      const power = rational(a.plain.numerator ** n, a.plain.denominator ** n);
+      const [p, q] = [a.plain.numerator ** n, a.plain.denominator ** n];
+      const power = negative ? rational(q, p) : rational(p, q);
       return limited(power, ZERO, () => radians(a) ** radians(b));
     }
   }

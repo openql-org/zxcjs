@@ -12,7 +12,7 @@ interface Token {
 }
 
 const TOKEN =
-  /(\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|([\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}_]*)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|("[^"\n]*"|'[^'\n]*')|(->|==|[^\s])/uy;
+  /(\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|([\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}_]*)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|("[^"\n]*"|'[^'\n]*')|(->|==|\*\*|[^\s])/uy;
 
 /** Splits OpenQASM into tokens, one at a time, since files can be large. */
 class Lexer {
@@ -84,6 +84,9 @@ class Lexer {
 
 type Environment = ReadonlyMap<string, Angle>;
 type Expression = (environment: Environment) => Angle;
+/** An expression, and whether its type in OpenQASM 3 is an integer. */
+type Typed = readonly [value: Expression, integer: boolean];
+type Operator = (a: Angle, b: Angle) => Angle;
 
 const FUNCTIONS: Record<string, (x: number) => number> = {
   sin: Math.sin,
@@ -94,48 +97,73 @@ const FUNCTIONS: Record<string, (x: number) => number> = {
   sqrt: Math.sqrt,
 };
 
+/** An operation on integers whose result in OpenQASM 3 is not the exact number. */
+function requireInteger(result: Angle, line: number, what: string): Angle {
+  if (typeof result === "number" || result.plain.denominator !== 1n) {
+    throw failure(line, `${what}; write one of them with a decimal point`, "Unsupported");
+  }
+  return result;
+}
+
+const TAU = addAngles(PI, PI);
 const subtractAngles = (a: Angle, b: Angle) => addAngles(a, negateAngle(b));
 
-function parseExpression(lexer: Lexer, parameters: ReadonlySet<string>): Expression {
+function parseExpression(lexer: Lexer, parameters: ReadonlySet<string>, version: number): Expression {
   let depth = 0;
   /** Operands joined by operators of equal precedence, evaluated from left to right. */
   const chain = (
-    operand: () => Expression,
-    operators: Readonly<Record<string, (a: Angle, b: Angle) => Angle>>,
-  ): Expression => {
-    const first = operand();
-    const rest: { operator: (a: Angle, b: Angle) => Angle; operand: Expression }[] = [];
+    operand: () => Typed,
+    operators: Readonly<Record<string, Operator>>,
+  ): Typed => {
+    let [first, integer] = operand();
+    const rest: { operator: Operator; operand: Expression }[] = [];
     for (;;) {
+      const { line } = lexer.peek;
       const symbol = Object.keys(operators).find((s) => lexer.accept(s));
       if (symbol === undefined) break;
-      const operator = operators[symbol] as (a: Angle, b: Angle) => Angle;
-      rest.push({ operator, operand: operand() });
+      let operator = operators[symbol] as Operator;
+      const [next, other] = operand();
+      integer &&= other;
+      if (symbol === "/" && integer && version === 3) {
+        operator = (a, b) =>
+          requireInteger(divideAngles(a, b), line, "a division of integers with a remainder");
+      }
+      rest.push({ operator, operand: next });
     }
-    if (rest.length === 0) return first;
-    return (e) => rest.reduce((value, next) => next.operator(value, next.operand(e)), first(e));
+    if (rest.length === 0) return [first, integer];
+    return [(e) => rest.reduce((value, next) => next.operator(value, next.operand(e)), first(e)), integer];
   };
   const sum = () => chain(product, { "+": addAngles, "-": subtractAngles });
   const product = () => chain(unary, { "*": multiplyAngles, "/": divideAngles });
   /** Every nested part of an expression passes through here. */
-  const unary = (): Expression => {
+  const unary = (): Typed => {
     if (depth >= MAX_NESTING) throw failure(lexer.peek.line, "an angle nested too deeply");
     depth += 1;
     const result = signed();
     depth -= 1;
     return result;
   };
-  const signed = (): Expression => {
+  const signed = (): Typed => {
     if (lexer.accept("-")) {
-      const a = unary();
-      return (e) => negateAngle(a(e));
+      const [a, integer] = unary();
+      return [(e) => negateAngle(a(e)), integer];
     }
     if (lexer.accept("+")) return unary();
-    const base = atom();
-    if (!lexer.accept("^")) return base;
-    const exponent = unary();
-    return (e) => powerAngle(base(e), exponent(e));
+    const [base, integer] = atom();
+    const { line, text } = lexer.peek;
+    if (text === "^" && version === 3) {
+      throw failure(line, '"^", which is not the power in OpenQASM 3; the power is "**"', "Unsupported");
+    }
+    if (!lexer.accept(version === 3 ? "**" : "^")) return [base, integer];
+    const [exponent, other] = unary();
+    if (version !== 3 || !integer || !other) {
+      return [(e) => powerAngle(base(e), exponent(e)), false];
+    }
+    const power: Expression = (e) =>
+      requireInteger(powerAngle(base(e), exponent(e)), line, "a power of integers that is not one");
+    return [power, true];
   };
-  const atom = (): Expression => {
+  const atom = (): Typed => {
     if (lexer.accept("(")) {
       const inner = sum();
       lexer.expect(")");
@@ -144,30 +172,31 @@ function parseExpression(lexer: Lexer, parameters: ReadonlySet<string>): Express
     const token = lexer.next();
     if (token.kind === "number") {
       const value = decimalAngle(token.text);
-      return () => value;
+      return [() => value, /^\d+$/.test(token.text)];
     }
     if (token.kind === "name") {
       const { text } = token;
-      if (parameters.has(text)) return (e) => e.get(text) as Angle;
-      if (text === "pi" || text === "π") return () => PI;
+      if (parameters.has(text)) return [(e) => e.get(text) as Angle, false];
+      if (text === "pi" || text === "π") return [() => PI, false];
+      if (version === 3 && (text === "tau" || text === "τ")) return [() => TAU, false];
       const call = Object.hasOwn(FUNCTIONS, text) ? FUNCTIONS[text] : undefined;
       if (call) {
         lexer.expect("(");
-        const argument = sum();
+        const [argument] = sum();
         lexer.expect(")");
-        return (e) => call(radians(argument(e)));
+        return [(e) => call(radians(argument(e))), false];
       }
     }
     throw failure(token.line, `unexpected "${token.text}" in an angle`);
   };
-  return sum();
+  return sum()[0];
 }
 
 /** Parses `( a, b, ... )` if present. */
-function parseAngles(lexer: Lexer, parameters: ReadonlySet<string>): Expression[] {
+function parseAngles(lexer: Lexer, parameters: ReadonlySet<string>, version: number): Expression[] {
   const angles: Expression[] = [];
   if (!lexer.accept("(") || lexer.accept(")")) return angles;
-  do angles.push(parseExpression(lexer, parameters));
+  do angles.push(parseExpression(lexer, parameters, version));
   while (lexer.accept(","));
   lexer.expect(")");
   return angles;
@@ -450,7 +479,7 @@ class QasmParser {
     while (!lexer.accept("}")) {
       const start = lexer.count;
       const call = lexer.take("name");
-      const angles = parseAngles(lexer, known);
+      const angles = parseAngles(lexer, known, this.#version);
       const positions: number[] = [];
       do {
         const qubit = lexer.take("name");
@@ -511,7 +540,7 @@ class QasmParser {
     this.#checkGate(name, line);
     const definition = this.#definitions.get(name);
     const environment = new Map<string, Angle>();
-    const angles = parseAngles(lexer, new Set()).map((angle) => atLine(line, () => angle(environment)));
+    const angles = parseAngles(lexer, new Set(), this.#version).map((angle) => atLine(line, () => angle(environment)));
     const operands = this.#operands();
     lexer.expect(";");
     const sizes = new Set(operands.filter((o) => o.whole).map((o) => o.length));

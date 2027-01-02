@@ -32,7 +32,7 @@ use wasm_bindgen::prelude::*;
 /// Boundary version, which TypeScript checks. Incompatible changes increase it.
 #[wasm_bindgen(js_name = abiVersion)]
 pub fn abi_version() -> u32 {
-    9
+    10
 }
 
 type Outcome<T> = Result<T, String>;

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright 2027 OpenQL Project
 
-import { createPlacedState, type WasmPlacedState } from "./backend/runtime.js";
+import { createLabels, createPlacedState, type WasmLabels, type WasmPlacedState } from "./backend/runtime.js";
 import { fromWasm, GeoZxError } from "./errors.js";
-import { access, floats, type Graph, limitText } from "./graph.js";
+import { access, decimal, floats, type Graph, limitText, u32 } from "./graph.js";
+import { checkOptions } from "./options.js";
+import type { ExactScalar } from "./types.js";
 
 export interface RankOptions {
   /** Largest number of entries of a matrix. The default is 1,000,000. */
@@ -152,6 +154,140 @@ export class PlacedState {
   [Symbol.dispose](): void {
     this.dispose();
   }
+}
+
+/** An index that takes the values 0 to `dimension - 1` and is shared by tensor factors. */
+export interface SharedLabel {
+  readonly dimension: number;
+  /** The points that hold a copy, as positions in the list of points. Two points give a wire. */
+  readonly points: readonly number[];
+}
+
+export interface TwoErrorOptions {
+  /** Largest number of entries of the product. The default is 4096. */
+  readonly maxEntries?: number;
+}
+
+/**
+ * The sizes of the errors in Y = Z + G + E, and what they leave of the cut ranks. The bits are
+ * exact. The other numbers are rounded, so they are estimates and not proven bounds.
+ */
+export interface TwoErrorBound {
+  /** The least b such that the entries of 2^b · Z are integers. */
+  readonly denominatorBits: number;
+  /**
+   * The greatest q such that the entries of G are multiples of 2^q, or 0 if they are not
+   * integers. Absent if G is zero.
+   */
+  readonly divisibilityBits?: number;
+  /** The sum of the squares of the entries of E, divided by that of Y. */
+  readonly errorRatioSquared: number;
+  /**
+   * A number k such that across every cut the rank of Z is at least k times that of Y. With
+   * x² = `errorRatioSquared` < 1 it is (1 - x²)(q - log2(1 + x/√(1 - x²)))/(q + b), or 1 - x² if G
+   * is zero. It is 0 if the errors are too large for a statement.
+   */
+  readonly retainedRankRatio: number;
+  /**
+   * A lower bound for the geometric cut-rank functional of Z, which `PlacedState.estimate`
+   * describes. It can be negative. Absent if `retainedRankRatio` is 0, and above dimension 2.
+   */
+  readonly functionalLowerBound?: number;
+}
+
+/**
+ * The tensor product Y of shared labels: each is the sum of e_j ⊗ … ⊗ e_j over its values j, with
+ * one factor at each of its points.
+ *
+ * The axes follow the labels, and the points of each label. The entries are in row-major order, so
+ * the first axis is the most significant. For labels of dimension 2 this is the order of
+ * `Graph.evaluate` for a diagram whose outputs are the axes.
+ */
+export class LabelProduct {
+  readonly labels: readonly SharedLabel[];
+  /** The coordinates of each point. */
+  readonly points: readonly (readonly number[])[];
+
+  constructor(labels: readonly SharedLabel[], points: readonly (readonly number[])[]) {
+    for (const label of labels) checkOptions(label, ["dimension", "points"]);
+    this.labels = labels.map(({ dimension, points: own }) => ({
+      dimension: u32(dimension, "dimension"),
+      points: Array.from(own, (point) => u32(point, "point")),
+    }));
+    this.points = points.map((point) => Array.from(floats(point, "coordinate")));
+    this.#call(() => {});
+  }
+
+  #call<T>(operation: (labels: WasmLabels) => T): T {
+    const dimension = this.points[0]?.length ?? 0;
+    if (this.points.some((point) => point.length !== dimension)) {
+      throw invalid("points of different dimensions");
+    }
+    let handle: WasmLabels | undefined;
+    try {
+      handle = createLabels(
+        Uint32Array.from(this.labels, (label) => label.dimension),
+        Uint32Array.from(this.labels, (label) => label.points.length),
+        Uint32Array.from(this.labels.flatMap((label) => label.points)),
+        this.points.length,
+        dimension,
+        Float64Array.from(this.points.flat()),
+      );
+      return operation(handle);
+    } catch (thrown) {
+      throw fromWasm(thrown);
+    } finally {
+      handle?.free();
+    }
+  }
+
+  /**
+   * The rank of Y as a matrix from the points where `side` is false to those where it is true:
+   * the product of the dimensions of the labels with points on both sides. It is exact.
+   */
+  cutRank(side: readonly boolean[]): number {
+    const flags = bits(side);
+    if (flags.length !== this.points.length) throw invalid("each point needs one side");
+    return this.#call((labels) => labels.cutRank(flags));
+  }
+
+  /**
+   * The sum over the labels of half the perimeter of the convex hull of their points times
+   * log2(dimension), in floating point. For a wire, the first factor is its length. In dimensions 1
+   * and 2 the sum equals the geometric cut-rank functional of Y. Above dimension 2, a label can
+   * have at most two different points.
+   */
+  weightedLength(): number {
+    return this.#call((labels) => labels.weightedLength());
+  }
+
+  /**
+   * Bounds the cut ranks of a tensor Z near Y. The difference Y - Z consists of a part G, which is
+   * small in the sense that a large power of 2 divides it, and a rest E, which is small in size.
+   *
+   * `main` and `divisible` are the entries of Z and G, in the order of the axes. They must be
+   * rational, and an integer can be a `bigint`. Scalars that a diagram keeps in `factor` are not
+   * part of its entries.
+   */
+  twoErrorBound(
+    main: readonly (ExactScalar | bigint)[],
+    divisible: readonly (ExactScalar | bigint)[],
+    options: TwoErrorOptions = {},
+  ): TwoErrorBound {
+    const text = limitText(options, ["maxEntries"]);
+    const [z, g] = [entryText(main), entryText(divisible)];
+    return JSON.parse(this.#call((labels) => labels.twoErrorBound(z, g, text))) as TwoErrorBound;
+  }
+}
+
+function entryText(entries: readonly (ExactScalar | bigint)[]): string {
+  const items = Array.from(entries, (entry) => {
+    if (typeof entry === "bigint") return `${entry},0,0,0,0;`;
+    const { coefficients, exponent } = entry;
+    const numbers = Array.from(coefficients, (c) => decimal(c, "coefficient"));
+    return `${numbers.join()},${u32(exponent, "exponent")};`;
+  });
+  return items.join("");
 }
 
 /**

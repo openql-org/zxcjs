@@ -36,17 +36,19 @@ function check(names?: string[]) {
 const USED = [
   "<geozx[0a1b]::zx::graph::Graph>::fuse", "geozx::circuits::routing::topology::build",
   "<geozx[0a1b]::algebra::phase::RationalPhase as core[2c]::fmt::Debug>::fmt",
+  "<geozx[0a1b]::tensor_network::Tensor<geozx[0a1b]::algebra::scalar::Cyclotomic8>>::new",
 ];
 
 it("accepts the parts that zxcjs uses", () => {
   const result = check([...USED, "<alloc[1f]::raw_vec::RawVec<geozx[0a1b]::topology::Braid>>::grow_one"]);
   expect([result.status, result.stderr]).toEqual([0, ""]);
-  expect(result.stdout).toContain("3 functions");
+  expect(result.stdout).toContain("4 functions");
 });
 
 it.each([
   "geozx[0a1b]::topology::khovanov::khovanov_homology",
   "<geozx[0a1b]::tensor_network::Tensor<i64>>::contract",
+  "<geozx[0a1b]::tensor_network::Network<i64>>::new",
   "<&geozx[0a1b]::category::Arrow as core[2c]::fmt::Debug>::fmt",
   "<geozx[0a1b]::algebra::free_group::FreeWord>::reduce",
   "geozx::added_later::f",
