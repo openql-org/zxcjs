@@ -20,7 +20,7 @@ Available:
 - Simplifying whole diagrams, or graph-like diagrams step by step with local complementation, pivoting and fusion of phase gadgets
 - Extracting circuits from diagrams, and routing CNOTs on a coupling graph
 - Optimizing circuits: merging phases, cancelling gates, lowering the number of T gates, and rebuilding circuits from Pauli rotations with fewer CNOTs
-- Deciding whether two circuits are equal, and exact amplitudes of circuits
+- Deciding whether two circuits are equal, or two diagrams in which qubits start and end, and exact amplitudes of circuits
 - Finding and checking gflow and Pauli flow, and turning diagrams into measurement patterns
 - Pauli webs: the stabilizers and detecting regions of diagrams, and the effect of Pauli errors
 - Estimating the transport cost, and moving diagrams between dimensions

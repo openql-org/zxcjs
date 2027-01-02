@@ -8,6 +8,8 @@ While the version is 0.x, any release may change the public API.
 
 ## [Unreleased]
 
+## [0.0.2] - 2027-01-03
+
 ### Added
 
 - `spectrum.LabelProduct`, for products of indices that are shared by points: their cut ranks,
