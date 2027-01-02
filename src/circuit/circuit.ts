@@ -204,7 +204,7 @@ export class Circuit {
       throw new GeoZxError(
         "CircuitLimit",
         `more than ${maxVertices} diagram vertices; raise maxVertices to allow it`,
-        { cause: error },
+        { cause: error, limit: error.limit },
       );
     }
   }

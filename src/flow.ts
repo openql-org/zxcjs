@@ -326,7 +326,7 @@ function toCommand(raw: RawPattern["commands"][number]): PatternCommand {
  *
  * The first qubits are the inputs, in order, and the others are prepared. Carrying out the
  * commands gives the linear map of the diagram, up to `scalar` times `factor`, for any outcomes.
- * The qubits that remain then are the outputs, in ascending order.
+ * The qubits that remain then are `outputQubits`.
  */
 export class MeasurementPattern {
   /** Spiders at the inputs and outputs of the diagram. */
@@ -337,6 +337,8 @@ export class MeasurementPattern {
    * other qubits.
    */
   readonly qubits: ReadonlyMap<VertexId, number>;
+  /** The qubit that holds each output after all commands, in the order of `outputs`. */
+  readonly outputQubits: readonly number[];
   readonly commands: readonly PatternCommand[];
   /** The measurements in the order in which they are performed. */
   readonly measurements: readonly PatternMeasurement[];
@@ -354,6 +356,9 @@ export class MeasurementPattern {
     this.inputs = raw.inputs.map(vertex);
     this.outputs = raw.outputs.map(vertex);
     this.qubits = new Map(raw.qubits.map(([id, qubit]) => [vertex(id), qubit]));
+    // The swaps at the end put the outputs on their qubits in ascending order.
+    const ends = this.outputs.map((id) => this.qubits.get(id) as number);
+    this.outputQubits = ends.sort((a, b) => a - b);
     this.commands = raw.commands.map(toCommand);
     this.measurements = raw.measurements.map((m) => ({
       ...m,

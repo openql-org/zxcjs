@@ -15,7 +15,7 @@ it("exports only the documented functions", () => {
     "optimize", "quantitative", "rewrite", "simplify", "spectrum",
   ]);
   const members = (module: object) => Object.keys(module).sort();
-  expect(members(analysis)).toEqual(["amplitude", "closedValue", "equivalence"]);
+  expect(members(analysis)).toEqual(["amplitude", "closedValue", "equivalence", "graphEquivalence"]);
   expect(members(flow)).toEqual([
     "MeasurementPattern", "extractPattern", "findGflow", "findPauliFlow", "pauliWebs", "propagate",
     "validateGflow", "validatePauliFlow", "xyMeasurements",
@@ -37,7 +37,7 @@ it("exports only the documented functions", () => {
   expect(members(simplify)).toEqual([
     "basic", "clifford", "graphLike", "hadamard", "identity", "phaseGadgets", "reduce", "spider", "transport",
   ]);
-  expect(members(spectrum)).toEqual(["PlacedState", "cssState", "fromGraph", "graphState"]);
+  expect(members(spectrum)).toEqual(["LabelProduct", "PlacedState", "cssState", "fromGraph", "graphState"]);
 });
 
 describe("names of options", () => {
@@ -76,6 +76,7 @@ describe("names of options", () => {
     "analysis.equivalence": (o) => analysis.equivalence(circuit(), circuit(), o),
     "analysis.amplitude": (o) => analysis.amplitude(circuit(), [0, 0], [0, 0], o),
     "analysis.closedValue": (o) => analysis.closedValue(new Graph(), o),
+    "analysis.graphEquivalence": (o) => analysis.graphEquivalence(diagram(), diagram(), o),
     "flow.findGflow": (o) => flow.findGflow(diagram(), o),
     "flow.validateGflow": (o) => {
       const graph = diagram();
@@ -136,6 +137,8 @@ describe("names of options", () => {
     "spectrum.graphState": (o) => spectrum.graphState([[0]], undefined, o),
     "spectrum.cssState": (o) => spectrum.cssState([[1]], undefined, o),
     "spectrum.fromGraph": (o) => spectrum.fromGraph(new Graph(), o),
+    "labels.twoErrorBound": (o) =>
+      new spectrum.LabelProduct([{ dimension: 1, points: [0] }], [[0]]).twoErrorBound([1n], [0n], o),
     "state.log2CutRank": (o) => state().log2CutRank([true, false], o),
     "state.projectionIntegral": (o) => state().projectionIntegral([1], o),
     "state.estimate": (o) => state().estimate(o),
@@ -166,6 +169,7 @@ describe("names of options", () => {
     "analysis.equivalence": { ...size, ...work },
     "analysis.amplitude": { ...size, ...work, maxTerms: 9 },
     "analysis.closedValue": { ...work, maxTerms: 9 },
+    "analysis.graphEquivalence": { ...work, maxTerms: 9 },
     "flow.findGflow": { maxVertices: 99, ...work },
     "flow.validateGflow": { maxVertices: 99, ...work },
     "flow.xyMeasurements": { maxVertices: 99, ...work },
@@ -212,6 +216,7 @@ describe("names of options", () => {
     "spectrum.graphState": rank,
     "spectrum.cssState": rank,
     "spectrum.fromGraph": rank,
+    "labels.twoErrorBound": { maxEntries: 99 },
     "state.log2CutRank": rank,
     "state.projectionIntegral": projection,
     "state.estimate": { ...projection, planarDirections: 9, gaussianSamples: 9, seed: 1n },
@@ -222,6 +227,34 @@ describe("names of options", () => {
     for (const [name, options] of Object.entries(all)) {
       expect(() => calls[name]?.(options), name).not.toThrow();
     }
+  });
+
+  it("are named by the errors for their limits", () => {
+    const named = new Set<string>();
+    const check = (call: string, options: object, limit: string) => {
+      try {
+        calls[call]?.(options);
+      } catch (error) {
+        expect(error, call).toBeInstanceOf(zxcjs.GeoZxError);
+        const { code, limit: actual } = error as zxcjs.GeoZxError;
+        expect([call, code, actual]).toEqual([call, expect.stringMatching(/Limit$/), limit]);
+        named.add(`${call} ${limit}`);
+      }
+    };
+    for (const [call, options] of Object.entries(all)) {
+      for (const limit of Object.keys(options).filter((name) => name.startsWith("max"))) {
+        check(call, { ...options, [limit]: 0 }, limit);
+      }
+      if (!("limits" in options)) continue;
+      for (const limit of Object.keys(limits)) {
+        check(call, { ...options, limits: { ...limits, [limit]: 0 } }, limit);
+      }
+    }
+    expect([...named]).toEqual(expect.arrayContaining([
+      "graph.evaluate maxEdges", "circuit.toGraph maxVertices", "analysis.equivalence maxGates",
+      "analysis.graphEquivalence maxWork", "flow.extractPattern maxFlowWork", "flow.extractPattern maxWork",
+      "flow.extractPattern maxOperations", "simplify.graphLike maxSteps", "state.estimate maxCutEvaluations",
+    ]));
   });
 
   it("are checked in nested objects", () => {

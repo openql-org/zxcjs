@@ -183,6 +183,41 @@ describe("OpenQASM", () => {
     expect(list(circuit)).toEqual(["u3 0 1/2 0/1 1/1", "mcp 1,2 1/8"]);
   });
 
+  it("reads the operators and constants of angles in OpenQASM 3", () => {
+    const read = (text: string, version = 3) =>
+      io.parseQasm(`OPENQASM ${version}.0; ${version === 3 ? "qubit[1] q" : "qreg q[1]"}; rz(${text}) q[0];`).gates[0]?.angles[0];
+    const values: [string, Phase][] = [
+      ["pi*2**3", phase(8)],
+      ["pi/2**3", phase(1, 8)],
+      ["pi*2**3**2", phase(512)], // from right to left
+      ["pi*-2**2", phase(-4)], // before the sign
+      ["pi*(-2)**2", phase(4)],
+      ["pi*2.0**-3", phase(1, 8)],
+      ["pi*2**-3.0", phase(1, 8)],
+      ["tau/8", phase(1, 4)],
+      ["τ/3", phase(2, 3)],
+      ["3*pi/4", phase(3, 4)],
+      ["6/2*pi", phase(3)],
+      ["1.0/2*pi", phase(1, 2)],
+      ["1/2.*pi", phase(1, 2)],
+      ["pi*1/2", phase(1, 2)],
+    ];
+    for (const [text, value] of values) expect(read(text), text).toEqual(value);
+    // Integers stay integers there, and ^ is not the power.
+    for (const text of ["1/2*pi", "pi*(3/2)", "pi*(-3/2)", "pi*(1+2)/(4/3)", "pi*2**-1", "pi*2^3", "pi*(2**300/3)"]) {
+      expect(codeOf(() => read(text)), text).toBe("Unsupported");
+    }
+    expect(codeOf(() => read("pi*(1/0)"))).toBe("ZeroDenominator");
+    expect(codeOf(() => read("pi %% 2"))).toBe("ParseError");
+    // OpenQASM 2 has only real numbers, ^, and pi.
+    expect(read("1/2*pi", 2)).toEqual(phase(1, 2));
+    expect(read("pi*2^-1", 2)).toEqual(phase(1, 2));
+    for (const text of ["pi*2**3", "tau/8"]) expect(codeOf(() => read(text, 2)), text).toBe("ParseError");
+    // A parameter of a gate hides the constant, and is not an integer.
+    const own = io.parseQasm("OPENQASM 3.0; gate g(tau) a { rz(tau/2) a; } qubit q; g(1*pi) q;");
+    expect(own.gates[0]?.angles).toEqual([phase(1, 2)]);
+  });
+
   it("does not need the include", () => {
     expect(list(io.parseQasm("OPENQASM 2.0; qreg q[2]; h q[0]; CX q[0], q[1];"))).toEqual([
       "h 0",

@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright 2027 OpenQL Project
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { analysis, Circuit, type ExactScalar, Graph, init, optimize, rewrite, simplify } from "../src/node.js";
+import { analysis, Circuit, type ExactScalar, Graph, init, optimize, type Phase, rewrite, simplify, type VertexId } from "../src/node.js";
 import {
-  circuitMap, expectCode, expectSame, graphMap, ONE, phase, randomCircuit, scaled,
+  circuitMap, expectCode, expectSame, graphMap, ONE, phase, random, randomCircuit, scaled,
 } from "./helpers.js";
 
 beforeAll(() => init());
@@ -210,6 +210,67 @@ describe("analysis", () => {
         expect(terms).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("compares diagrams in which qubits start and end", () => {
+    const wide = (ancilla: boolean, turns = phase(1, 4)) => {
+      const circuit = new Circuit(41, { inputs: Array.from({ length: 40 }, (_, k) => k) });
+      for (let k = 1; k < 40; k += 1) circuit.add("cx", [k - 1, k]);
+      circuit.add("init", [40]);
+      if (ancilla) circuit.add("cx", [39, 40]).add("p", [40], [turns]).add("cx", [39, 40]);
+      else circuit.add("p", [39], [turns]);
+      return diagram(circuit.add("term", [40]));
+    };
+    expect(analysis.graphEquivalence(wide(true), wide(false))).toEqual({ type: "equal" });
+    expect(analysis.graphEquivalence(wide(true), wide(false, phase(1, 2)))).toEqual({ type: "different" });
+    const limited = { maxWork: 1 };
+    expectCode(() => analysis.graphEquivalence(wide(true), wide(false), limited), "GraphLikeLimit");
+  });
+
+  it("finds the ratio of proportional diagrams", () => {
+    const denominators = new Set<bigint>();
+    const types = new Set<string>();
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const next = random(seed);
+      // Qubit 2 starts in the state 0 and qubit 1 ends in it.
+      const body = randomCircuit(seed, 3, 12, phase(1, 4));
+      const circuit = new Circuit(3, { inputs: [0, 1] }).add("init", [2]);
+      for (const gate of body.gates) circuit.add(gate.name, gate.qubits, gate.angles);
+      const map = diagram(circuit.add("term", [1]));
+      // Times (1 + a + b - ab) / √2 for a = exp(ijπ/4) and b = exp(ikπ/4). It is zero for j = 2 and
+      // k = 6, and its absolute value is √3 for j = k = 1.
+      const [first, second] = [0, 1].map(() => {
+        const graph = map.clone();
+        const pair = [0, 1].map(() => graph.addVertex({ type: "Z", phase: phase(next(8), 4) }));
+        graph.addEdge(...(pair as [VertexId, VertexId]), "hadamard");
+        return graph;
+      }) as [Graph, Graph];
+      const [a, b] = [graphMap(first), graphMap(second)];
+      const result = analysis.graphEquivalence(first, second);
+      types.add(result.type);
+      const zero = [a, b].map((m) => m.every((column) => column.every((x) => Math.abs(x) < 1e-9)));
+      if (result.type === "different") expect(zero[0]).not.toBe(zero[1]);
+      else if (result.type === "equal") expectSame(a, b);
+      else {
+        if (result.type !== "proportional") throw new Error(result.type);
+        expect(zero).toEqual([false, false]);
+        expect(result.denominator % 2n).toBe(1n);
+        denominators.add(result.denominator);
+        const multiple = scaled(b, result.numerator, result.factor);
+        expectSame(a.map((column) => column.map((x) => x * Number(result.denominator))), multiple);
+      }
+    }
+    expect([...types].sort()).toEqual(["different", "equal", "proportional"]);
+    expect([...denominators].some((d) => d > 1n)).toBe(true);
+  });
+
+  it("does not decide about other phases, and checks the boundaries", () => {
+    const phaseGate = (angle: Phase) => new Circuit(1).add("p", [0], [angle]).toGraph().graph;
+    const [a, b] = [phaseGate(phase(1, 3)), phaseGate(phase(1, 5))];
+    expect(analysis.graphEquivalence(a, b)).toEqual({ type: "undecided" });
+    expectCode(() => analysis.graphEquivalence(a, new Graph()), "BoundaryTypeMismatch");
+    const plane = new Graph({ dimension: 1 });
+    expectCode(() => analysis.graphEquivalence(new Graph(), plane), "SpaceMismatch");
   });
 
   it("checks bits and limits", () => {

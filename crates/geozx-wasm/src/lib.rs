@@ -32,13 +32,32 @@ use wasm_bindgen::prelude::*;
 /// Boundary version, which TypeScript checks. Incompatible changes increase it.
 #[wasm_bindgen(js_name = abiVersion)]
 pub fn abi_version() -> u32 {
-    9
+    11
 }
 
 type Outcome<T> = Result<T, String>;
 
+/// The text `code|detail` of an error, or `code:option|detail` if a larger value of an option allows
+/// the operation.
 fn encode(error: Error) -> String {
-    format!("{}|{error}", error.code())
+    match error.limit() {
+        Some(name) => exceeded(error.code(), &option_name(name)),
+        None => format!("{}|{error}", error.code()),
+    }
+}
+
+fn exceeded(code: &str, option: &str) -> String {
+    format!("{code}:{option}|{option} is exceeded")
+}
+
+/// The name in TypeScript of an option of geozx, such as `maxWork` for `max_work`.
+fn option_name(name: &str) -> String {
+    let mut parts = name.split('_');
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |text, part| {
+        let (initial, rest) = part.split_at(part.len().min(1));
+        text + &initial.to_ascii_uppercase() + rest
+    })
 }
 
 fn invalid(message: impl std::fmt::Display) -> String {

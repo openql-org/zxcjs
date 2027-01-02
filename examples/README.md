@@ -40,6 +40,7 @@ They import `@zxcjs/zxcjs` by its name, so they also work in a project that has 
 | [09-transport-cost.js](09-transport-cost.js) | Placing a diagram in the plane, and rewriting it without raising the cost of its transports |
 | [10-several-sites.js](10-several-sites.js) | Moving a computation on qubits at two places to one of them, at a lower cost |
 | [11-cut-ranks.js](11-cut-ranks.js) | Entanglement across cuts of states whose qubits have positions, and its integral over all cuts |
+| [13-two-errors.js](13-two-errors.js) | An index shared by several points, and a bound for the cut ranks of a tensor near it |
 
 [format.js](format.js) holds the functions with which they print numbers, matrices and circuits.
 

@@ -176,6 +176,19 @@ describe("cut ranks", () => {
   });
 });
 
+test("circuits with qubits that start and end within them are compared as diagrams", () => {
+  const diagram = (circuit: Circuit) => {
+    const { graph, factor } = circuit.toGraph();
+    graph.multiply(factor);
+    return graph;
+  };
+  const through = (name: "s" | "sdg") =>
+    new Circuit(2, { inputs: [0] }).add("init", [1]).add("cx", [0, 1]).add(name, [1]).add("cx", [0, 1]).add("term", [1]);
+  const gate = diagram(new Circuit(1).add("s", [0]));
+  expect(quantitative.compare(gate, diagram(through("s"))).semantics).toEqual({ relation: "equal" });
+  expect(quantitative.compare(gate, diagram(through("sdg"))).semantics).toEqual({ relation: "different" });
+});
+
 describe("geometric evaluation", () => {
   test("a line gives the length weighted by the ranks", () => {
     // All cuts between the ends of a GHZ state have rank 2.

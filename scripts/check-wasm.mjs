@@ -5,11 +5,13 @@
 // zxcjs does not use, such as topology. Usage: node scripts/check-wasm.mjs [file]
 import { readFileSync } from "node:fs";
 
-const ALLOWED = new Set(["algebra", "circuits", "error", "metric", "semantics", "zx"]);
+const ALLOWED = new Set(["algebra", "arithmetic_tensor", "circuits", "error", "metric", "semantics", "zx"]);
 /** Modules of the allowed parts that only serve the others. */
 const EXCLUDED = new Set([
   "algebra::free_group", "algebra::laurent", "algebra::presentation", "algebra::ring",
 ]);
+/** Single functions of other parts: the entries of a tensor pass the boundary in this type. */
+const ALLOWED_FUNCTIONS = [/^<geozx(?:\[[0-9a-f]+\])?::tensor_network::Tensor<[^<>]*>>::new$/];
 
 /** The function names in the "name" section. */
 function functionNames(bytes) {
@@ -53,7 +55,8 @@ const own = functionNames(readFileSync(file)).flatMap((name) => {
   return match ? [{ name, part: match[1], module: `${match[1]}::${match[2]}` }] : [];
 });
 if (own.length === 0) throw new Error("found no functions of geozx; the form of the names may have changed");
-const unexpected = own.filter(({ part, module }) => !ALLOWED.has(part) || EXCLUDED.has(module));
+const unexpected = own.filter(({ name, part, module }) =>
+  (!ALLOWED.has(part) || EXCLUDED.has(module)) && !ALLOWED_FUNCTIONS.some((f) => f.test(name)));
 if (unexpected.length > 0) {
   const list = unexpected.map(({ name }) => `  ${name}`).join("\n");
   throw new Error(`the .wasm file holds parts of geozx that zxcjs does not use:\n${list}`);

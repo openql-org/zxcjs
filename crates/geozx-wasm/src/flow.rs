@@ -27,7 +27,7 @@ use wasm_bindgen::prelude::*;
 use crate::circuit::list;
 use crate::optimize::Settings;
 use crate::{
-    Outcome, WasmGraph, encode, invalid, json_factor, json_ids, json_list, json_scalar,
+    Outcome, WasmGraph, encode, exceeded, invalid, json_factor, json_ids, json_list, json_scalar,
     semantics_name,
 };
 
@@ -345,7 +345,12 @@ impl WasmGraph {
         settings.take("maxWork", &mut limits.max_work);
         limits.verification = settings.verification()?;
         settings.finish()?;
-        let pattern = extract_measurement_pattern(&self.graph_like()?, limits).map_err(encode)?;
+        let pattern = extract_measurement_pattern(&self.graph_like()?, limits);
+        // The search for the flow has a work limit of its own.
+        let pattern = pattern.map_err(|error| match error {
+            Error::PauliFlowLimit(Some("max_work")) => exceeded(error.code(), "maxFlowWork"),
+            _ => encode(error),
+        })?;
         Ok(WasmPattern(pattern))
     }
 }

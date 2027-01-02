@@ -15,7 +15,7 @@ export type {
   GateName,
 } from "./circuit/circuit.js";
 export { GeoZxError } from "./errors.js";
-export type { BoundaryErrorCode, CoreErrorCode, GeoZxErrorCode } from "./errors.js";
+export type { BoundaryErrorCode, CoreErrorCode, GeoZxErrorCode, GeoZxErrorOptions } from "./errors.js";
 export { MeasurementPattern } from "./flow.js";
 export * as flow from "./flow.js";
 export * as geometry from "./geometry.js";
